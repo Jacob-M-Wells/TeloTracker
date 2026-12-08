@@ -1,0 +1,19 @@
+# Expected (reference) Y-prime count per chromosome end, used for delta Y-prime calculations.
+# Row selection: the first row whose strain_key (aliases separated by |) appears in the sample base_name;
+# otherwise a row whose key equals the strain_number argument; otherwise the "default" row.
+strain_key	1L	1R	2L	2R	3L	3R	4L	4R	5L	5R	6L	6R	7L	7R	8L	8R	9L	9R	10L	10R	11L	11R	12L	12R	13L	13R	14L	14R	15L	15R	16L	16R
+6991	0	0	1	0	0	0	0	7	1	1	1	0	0	1	1	1	1	0	1	0	0	0	1	7	1	0	5	1	0	1	1	1
+7021	0	0	1	0	0	0	0	8	1	1	1	0	0	1	1	1	1	0	1	0	0	0	1	6	1	0	5	1	0	1	1	1
+7093	1	0	1	0	0	0	0	7	1	1	1	0	0	1	1	1	2	0	1	0	0	0	1	1	1	0	4	1	0	1	1	1
+7154	0	0	1	0	0	0	0	0	1	1	1	0	0	1	1	1	1	0	1	0	0	0	1	5	1	0	1	1	0	1	1	1
+7172	0	0	1	0	0	0	0	7	1	1	1	0	0	1	1	1	1	0	1	0	0	0	1	8	1	0	3	1	0	1	3	1
+7174	0	0	1	0	0	0	0	9	1	1	1	0	0	1	1	1	1	0	1	0	0	0	1	7	1	0	5	1	0	1	1	1
+7250	0	0	1	0	0	0	1	7	1	1	1	0	0	1	1	1	1	0	1	0	0	0	1	10	1	0	6	1	0	1	1	1
+7302	0	0	1	0	0	0	0	7	1	1	1	0	0	1	1	1	1	0	1	0	0	0	1	6	4	0	5	1	0	1	1	1
+7321	0	0	1	0	0	0	0	4	1	5	1	0	0	5	5	1	1	1	1	0	0	0	1	4	1	0	7	1	0	1	1	1
+7323	0	0	1	0	0	0	0	9	1	1	1	0	0	1	1	1	1	0	1	0	0	0	1	1	1	0	4	1	0	1	1	1
+7324	0	0	1	0	0	0	0	14	1	1	0	0	0	1	5	1	1	1	1	0	0	0	1	10	1	0	13	1	0	1	1	1
+7372	0	0	1	0	0	0	0	7	1	1	1	0	0	1	1	1	1	0	1	0	0	0	1	7	1	0	5	1	0	1	1	1
+KRLT3|7637	0	0	1	1	0	0	0	4	1	1	2	0	0	1	1	1	1	0	1	0	0	0	1	7	1	0	5	1	0	1	1	1
+tlc1	0	1	0	0	0	0	0	0	1	0	1	1	0	0	0	1	0	1	0	0	0	1	0	0	0	0	0	1	0	0	0	1
+default	0	0	1	0	0	0	0	7	1	1	1	0	0	1	1	1	1	0	1	0	0	0	1	7	1	0	5	1	0	1	1	1

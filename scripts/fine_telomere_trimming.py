@@ -4,17 +4,32 @@ import sys
 import re
 import pysam
 
-# Usage: fine_telomere_trimming.py <base_name> <anchor_set> <output_dir>
+from telotracker_common import read_anchor_names, chr_names_r_then_l, ANCHOR_SUFFIX
+
+# Usage: fine_telomere_trimming.py <base_name> <anchor_set> <output_dir> [anchor_fasta] [trim_input]
+#   anchor_fasta : the profile's anchor FASTA (sets the chromosome ends); if omitted, the
+#                  chromosome ends present in the adapter-check table are used
+#   trim_input   : porechop  (default) - search for the telomere in Porechop-ABI trimmed reads
+#                  untrimmed           - search in chromosome-anchored reads before Porechop
 base_name  = sys.argv[1]
 anchor_set = sys.argv[2]
 output_dir = sys.argv[3]
+anchor_fasta = sys.argv[4] if len(sys.argv) > 4 and sys.argv[4] not in ('', 'none') else None
+trim_input   = sys.argv[5] if len(sys.argv) > 5 else 'porechop'
 
 print("Starting fine_telomere_trimming.py")
+print(f'  Trim input: {trim_input}')
 
 blast_dir    = os.path.join(output_dir, 'blast')
 porechop_dir = os.path.join(output_dir, 'porechop')
 
-input_reads_f_name      = os.path.join(porechop_dir, f'{base_name}_trimmed.fasta')
+if trim_input == 'porechop':
+    input_reads_f_name = os.path.join(porechop_dir, f'{base_name}_trimmed.fasta')
+elif trim_input == 'untrimmed':
+    input_reads_f_name = os.path.join(output_dir, f'{base_name}_all_chr_anchored_reads.fasta')
+else:
+    sys.exit(f'ERROR: trim_input must be "porechop" or "untrimmed", not "{trim_input}"')
+
 tag_and_adapter_info    = os.path.join(output_dir, f'{base_name}_adapter_trimming_check.tsv')
 best_anchor_telo_f_name = os.path.join(blast_dir, f'top_matches_{base_name}_blasted_{anchor_set}.tsv')
 output_tsv_f_name       = os.path.join(output_dir, f'{base_name}_post_telo_trimming.tsv')
@@ -117,10 +132,8 @@ columns_to_include = ['read_id', 'Repeat_Type', 'Adapter_After_Telomere', 'Tag_A
 df_info_filtered = df_info[columns_to_include].copy()
 print(df_info_filtered)
 
-chr_list = (
-    [f'chr{n}R' for n in range(1, 17)] +
-    [f'chr{n}L' for n in range(1, 17)]
-)
+anchor_names = read_anchor_names(anchor_fasta) if anchor_fasta else df_info_filtered['anchor_name'].dropna().unique()
+chr_list = chr_names_r_then_l(anchor_names)
 
 running_both_no_telo_repeat_reads_list = []
 running_both_to_telomere_reads_list    = []
@@ -133,7 +146,7 @@ for chr in chr_list:
     output_AC         = os.path.join(repeat_trim_dir, f'{chr}_telomere_trimmed_AC_reads_best.fasta')
     output_TG         = os.path.join(repeat_trim_dir, f'{chr}_telomere_trimmed_TG_reads_best.fasta')
 
-    df_chr     = df_info_filtered[df_info_filtered['anchor_name'] == f'{chr}_anchor']
+    df_chr     = df_info_filtered[df_info_filtered['anchor_name'] == f'{chr}{ANCHOR_SUFFIX}']
     read_list  = df_chr['read_id'].tolist()
 
     print(f'Starting to make {chr}...')

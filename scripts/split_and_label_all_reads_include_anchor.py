@@ -3,10 +3,15 @@ import pysam
 import sys
 import os
 
-# Usage: split_and_label_all_reads_include_anchor.py <base_name> <anchor_set> <output_dir>
+from telotracker_common import read_anchor_names, chr_names_r_then_l, ANCHOR_SUFFIX
+
+# Usage: split_and_label_all_reads_include_anchor.py <base_name> <anchor_set> <output_dir> [anchor_fasta]
+#   anchor_fasta: the profile's anchor FASTA; sets which chromosome ends get an output file.
+#                 If omitted, the chromosome ends found in the BLAST results are used.
 base_name  = sys.argv[1]
 anchor_set = sys.argv[2]
 output_dir = sys.argv[3]
+anchor_fasta = sys.argv[4] if len(sys.argv) > 4 else None
 
 blast_input       = f'{base_name}_blasted_{anchor_set}'
 all_reads_f_name  = os.path.join(output_dir, f'{base_name}.fasta')
@@ -17,16 +22,14 @@ os.makedirs(individual_outputs_dir, exist_ok=True)
 
 print("Starting split_and_label_all_reads_include_anchor.py")
 
-chr_list = (
-    [f'chr{n}R' for n in range(1, 17)] +
-    [f'chr{n}L' for n in range(1, 17)]
-)
-
 df_best     = pd.read_csv(input_f_name_best, sep='\t')
+
+anchor_names = read_anchor_names(anchor_fasta) if anchor_fasta else df_best['anchor_name'].unique()
+chr_list = chr_names_r_then_l(anchor_names)
 fasta_index = pysam.FastaFile(all_reads_f_name)
 
 for chr in chr_list:
-    anchor = f'{chr}_anchor'
+    anchor = f'{chr}{ANCHOR_SUFFIX}'
     output_read_f_name = os.path.join(individual_outputs_dir, f'{blast_input}_{anchor}_reads.fasta')
     print(f'Starting to make {output_read_f_name}...')
 

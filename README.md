@@ -75,18 +75,29 @@ conda activate telotracker
 ### 2. Run the pipeline
 
 ```bash
-bash telomere_analysis.sh <input> <base_name> <output_dir> <strain_number> [strain_ref_dir]
+bash telomere_analysis.sh [--profile NAME] <input> <base_name> <output_dir> <strain_number> [strain_ref_dir]
 ```
 
 **Examples:**
 
 ```bash
-# Core analysis only (steps 0–6)
+# Core analysis only (steps 0–6), default telomerase_shutoff profile
 bash telomere_analysis.sh data/6991_day0_with_selection-subset.fastq.gz 6991_day0 ./results 6991
 
 # Full analysis including recombination (steps 0–10)
 bash telomere_analysis.sh data/6991_day0_with_selection-subset.fastq.gz 6991_day0 ./results 6991 references/6991_features
+
+# AM1003 background (17 chromosomes), e.g. a pif1Δ mutant
+bash telomere_analysis.sh --profile 1003 2191_repeat1.bam 2191_repeat1 ./results/2191_repeat1 2191
 ```
+
+### 3. Compare samples or mutants (optional)
+
+```bash
+python scripts/compare_samples.py --samples samples.tsv --outdir comparisons/pif1 --name pif1 --reference-genotype WT
+```
+
+See [Comparing samples](#comparing-samples).
 
 ---
 
@@ -97,19 +108,84 @@ bash telomere_analysis.sh data/6991_day0_with_selection-subset.fastq.gz 6991_day
 | `input` | Yes | Path to input `.bam`, `.fastq`, or `.fastq.gz` file |
 | `base_name` | Yes | Sample name used for all output file naming (e.g. `6991_day0`) |
 | `output_dir` | Yes | Directory where all outputs will be written |
-| `strain_number` | Yes | Strain identifier (e.g. `6991`, `7172`, `7302`) |
-| `strain_ref_dir` | No | Path to strain-specific reference directory for steps 7–9 (e.g. `references/6991_features`). Omit or pass `none` to run core analysis only. |
+| `strain_number` | Yes | Strain identifier (e.g. `6991`, `7172`, `7302`, `2191`). Also used to pick the expected Y′ row if `base_name` doesn't contain a strain key. |
+| `strain_ref_dir` | No | Path to strain-specific reference directory for steps 7–10 (e.g. `references/6991_features`). Omit or pass `none` to run core analysis only. |
+| `--profile NAME` | No | Reference profile (default `telomerase_shutoff`). A name from `references/profiles/` or a path to a `.conf` file. The `PROFILE` environment variable also works. |
 
 ---
 
 ## Configuration
 
-Open `telomere_analysis.sh` and adjust the following variables near the top of the file before running:
+`THREADS` (default `80`) sets CPU threads for BLAST and Porechop: `THREADS=32 bash telomere_analysis.sh ...`
 
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `THREADS` | `80` | Number of CPU threads for BLAST and RepeatMasker |
-| `ANCHOR_SET` | `telomerase_shutoff_anchors` | Anchor set to use. Options: `telomerase_shutoff_anchors` (for strains 6991 and subsequent transformants) or `telomerase_deletion_anchors` (for strain 6212) |
+Everything specific to a reference genome is set by a **reference profile**.
+
+## Reference profiles
+
+A profile is a small bash file in `references/profiles/` that `telomere_analysis.sh` loads with `--profile`. The chromosome ends analysed are taken from the anchor names in the profile's anchor FASTA, so references with any number of chromosomes work (e.g. 17 for AM1003).
+
+| Profile | Use for | Anchors | Anchor BLAST | Read pre-filter | Fine-trim input | Good telomere | Expected Y′ table |
+|---------|---------|---------|--------------|-----------------|-----------------|---------------|-------------------|
+| `telomerase_shutoff` (default) | 6991 and transformants | `telomerase_shutoff_anchors` (32 ends) | dc-megablast, 85%, score ≥ 5000 | ≥ 2 kb, Q ≥ 10 | Porechop-trimmed | repeat ≥ 30 bp | `telomerase_shutoff.tsv` |
+| `telomerase_deletion` | 6212 (tlc1) | `telomerase_deletion_anchors` (32 ends) | same as shutoff | same | same | same | same |
+| `1003` | AM1003 background mutants (1003, 2191, 5968, 6098, …) | `1003_anchors` (34 ends, chr1–17) | megablast, 90%, score ≥ 3000 | off | untrimmed (pre-Porechop) | repeat > 40 bp | `1003.tsv` |
+
+Profile settings:
+
+| Variable | Description |
+|----------|-------------|
+| `ANCHOR_DB` | Anchor FASTA (with `makeblastdb` files alongside). Sequences named `chr<N><L\|R>_anchor`. |
+| `ANCHOR_BLAST_TASK`, `ANCHOR_PERC_IDENTITY`, `ANCHOR_MIN_RAW_GAPPED_SCORE` | blastn settings for finding anchors in reads |
+| `PROBE_DB`, `PROBE_PERC_IDENTITY` | Y′ probe database and identity cutoff |
+| `ADAPTER_SEQ_FILE` | Porechop-ABI custom adapter file |
+| `PREFILTER_READS`, `PREFILTER_MIN_LENGTH`, `PREFILTER_MIN_QSCORE` | Optional length / qscore read filter (Step 0) |
+| `TRIM_INPUT` | `porechop` or `untrimmed`: which reads fine telomere trimming searches |
+| `MIN_TELOMERE_REPEAT_LENGTH` | Good telomere reads have `repeat_length` ≥ this and an adapter after the telomere |
+| `Y_PRIME_EXPECTED_TSV` | Expected Y′ count per chromosome end, one row per strain (see the file header for how rows are chosen) |
+
+The settings used are written to `<output_dir>/<base_name>_run_settings.txt` on every run.
+
+### Adding a new reference
+
+1. Make anchors: one sequence per chromosome end named `chr<N>L_anchor` / `chr<N>R_anchor`, and build the database with `makeblastdb -in my_anchors.fasta -dbtype nucl`.
+2. Make an expected Y′ table (copy `references/y_prime_expected/1003.tsv`; one column per chromosome end, a `default` row).
+3. Copy `references/profiles/1003.conf` to `references/profiles/<name>.conf` and point it at your files.
+4. Run with `--profile <name>`.
+
+## Comparing samples
+
+`scripts/compare_samples.py` compares telomere lengths between samples and genotypes, typically mutants against WT, using the `*_post_y_prime_probe.tsv` files from the pipeline.
+
+Sample sheet (tab-separated; row order sets the plot order; samples sharing a genotype are replicates; relative paths are resolved from the sheet's folder):
+
+```
+sample_id	genotype	file
+1003_rep1	WT	results/1003_rep1/1003_rep1_post_y_prime_probe.tsv
+1003_rep2	WT	results/1003_rep2/1003_rep2_post_y_prime_probe.tsv
+2191_rep1	pif1_delta	results/2191_rep1/2191_rep1_post_y_prime_probe.tsv
+2191_rep2	pif1_delta	results/2191_rep2/2191_rep2_post_y_prime_probe.tsv
+```
+
+| Option | Default | Description |
+|--------|---------|-------------|
+| `--reference-genotype` | first genotype in the sheet | Genotype the others are compared to |
+| `--min-repeat-length` | `30` | Good telomere cutoff (with adapter after telomere) |
+| `--outlier-quantiles LOW HIGH` | `0.05 0.95` | Per sample and chromosome end, keep reads between these quantiles; `0 1` keeps all |
+| `--hue` | `genotype` | Group violins by `genotype` (replicates pooled) or `sample` |
+| `--ends-per-panel` | `6` | Chromosome ends per panel figure |
+| `--max-plot-length` | `2000` | Upper length limit for plots (bp) |
+
+Outputs:
+
+| File | Contents |
+|------|----------|
+| `<name>_telomere_lengths_used.tsv` | Every read used, with sample, genotype and replicate |
+| `<name>_sample_chr_end_summary.tsv` | n, mean, median, SD, 5th/95th percentile per sample and chromosome end (plus `all`) |
+| `<name>_genotype_chr_end_stats.tsv` | Mean of replicate means, SD, SE and 95% CI per genotype and chromosome end |
+| `<name>_stats_vs_<reference>.tsv` | Per chromosome end and `all`: Mann–Whitney U on reads (BH-adjusted across ends) and a linear mixed model (`repeat_length ~ genotype`, random intercept per sample; `all` also adjusts for chromosome end) giving the length difference in bp |
+| `figures/` | Violins by chromosome end (all ends and in panels), mean ± 95% CI per end, genotype length densities, per-sample histograms |
+
+Mixed-model p values need at least 2 replicates per genotype; rows with fewer are flagged in the `note` column.
 
 ---
 
@@ -125,7 +201,7 @@ Open `telomere_analysis.sh` and adjust the following variables near the top of t
 | **3** | Split and label chromosome-anchored reads by arm |
 | **4** | Trim adapters with Porechop-ABI; check adapter calls; perform fine telomere trimming |
 | **5** | BLAST chromosome-anchored reads against Y′ probe sequences (per chromosome arm) |
-| **6** | Y′ analysis and telomere length plots |
+| **6** | Y′ analysis (delta vs. expected Y′ count per end) and telomere length plots |
 
 ### Recombination analysis (steps 7–10, requires `strain_ref_dir`)
 
@@ -145,14 +221,24 @@ Steps 7–10 are skipped automatically if `strain_ref_dir` is not provided or th
 ```
 telotracker/
 ├── telomere_analysis.sh
-├── scripts/                    # Python analysis scripts
+├── scripts/                    # Python analysis scripts (compare_samples.py for multi-sample comparisons)
 └── references/
     ├── universal/              # Shared reference files
     │   ├── nanopore_sqk-slk114_adapter_sequence_truncated.txt
     │   └── y_prime_probe.fasta
+    ├── profiles/               # Reference profiles (--profile)
+    │   ├── telomerase_shutoff.conf
+    │   ├── telomerase_deletion.conf
+    │   └── 1003.conf
+    ├── y_prime_expected/       # Expected Y′ counts per chromosome end, per strain
+    │   ├── telomerase_shutoff.tsv
+    │   └── 1003.tsv
+    ├── genomes/                # Reference genomes (6212, 6991, 7172, 7302, 1003)
     ├── anchors/                # Anchor sequence databases
     │   ├── telomerase_shutoff_anchors.fasta
-    │   └── telomerase_deletion_anchors.fasta
+    │   ├── telomerase_deletion_anchors.fasta
+    │   ├── 1003_anchors.fasta
+    │   └── 1003_anchors.bed    # 1003 anchor coordinates on genomes/1003.fasta
     ├── 6991_features/          # Strain-specific reference files
     │   ├── 6991_final_features.bed
     │   ├── repeatmasker_6991_all_y_primes.fasta

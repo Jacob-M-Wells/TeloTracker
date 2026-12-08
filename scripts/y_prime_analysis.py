@@ -5,16 +5,24 @@ import sys
 import os
 from matplotlib.ticker import FuncFormatter
 
-# Usage: y_prime_analysis.py <base_name> <output_dir>
-# Note: anchor_set is still needed to locate blast results; kept as argv[2] used internally
-# Shell calls: python y_prime_analysis.py $BASE_NAME $OUTPUT_DIR
-# We derive anchor_set from the top_matches file by scanning for it, or keep it explicit.
-# Per the shell script, y_prime_analysis.py receives: base_name output_dir
-# anchor_set is not passed here — we read the post_telo_trimming tsv which doesn't need it directly,
-# but we need anchor_set to find top_matches. We infer anchor_set from available files.
+import argparse
 
-base_name  = sys.argv[1]
-output_dir = sys.argv[2]
+from telotracker_common import (is_left_end, chr_end_of, sort_chr_ends, chr_palette,
+                                load_expected_y_primes, default_reference_path)
+
+parser = argparse.ArgumentParser(description="Count Y' probe hits per read and compare to the expected Y' count of each chromosome end.")
+parser.add_argument('base_name')
+parser.add_argument('output_dir')
+parser.add_argument('--strain', default=None,
+                    help="Strain number; used to pick the expected-Y' row when base_name has no matching key")
+parser.add_argument('--expected-y-primes', default=default_reference_path('y_prime_expected', 'telomerase_shutoff.tsv'),
+                    help="Expected Y' counts table from the reference profile")
+parser.add_argument('--min-repeat-length', type=float, default=30,
+                    help='Reads with repeat_length >= this (and an adapter after the telomere) are good telomere reads')
+args = parser.parse_args()
+
+base_name  = args.base_name
+output_dir = args.output_dir
 
 print("Starting y_prime_analysis.py")
 
@@ -30,6 +38,9 @@ os.makedirs(stats_dir,   exist_ok=True)
 telomere_repeat_results_input = os.path.join(output_dir, f'{base_name}_post_telo_trimming.tsv')
 output_tsv_f_name             = os.path.join(output_dir, f'{base_name}_post_y_prime_probe.tsv')
 
+strain_key, expected_y_primes = load_expected_y_primes(args.expected_y_primes, base_name, args.strain)
+print(f"Expected Y' counts: row '{strain_key}' of {args.expected_y_primes}")
+
 
 def read_direction(match_start_on_anchor, match_end_on_anchor):
     return 'forward' if match_start_on_anchor < match_end_on_anchor else 'reverse'
@@ -43,174 +54,11 @@ def repeat_type_of_read(l_end_chr, alignment_direction):
 def match_length_calc(match_start_on_anchor, match_end_on_anchor):
     return abs(match_start_on_anchor - match_end_on_anchor)
 
-def y_prime_change_calc(anchor_name, base_name):
-    if '6991' in base_name:
-        y_prime_numbers = {
-            'chr1L_anchor': 0, 'chr1R_anchor': 0, 'chr2L_anchor': 1, 'chr2R_anchor': 0,
-            'chr3L_anchor': 0, 'chr3R_anchor': 0, 'chr4L_anchor': 0, 'chr4R_anchor': 7,
-            'chr5L_anchor': 1, 'chr5R_anchor': 1, 'chr6L_anchor': 1, 'chr6R_anchor': 0,
-            'chr7L_anchor': 0, 'chr7R_anchor': 1, 'chr8L_anchor': 1, 'chr8R_anchor': 1,
-            'chr9L_anchor': 1, 'chr9R_anchor': 0, 'chr10L_anchor': 1, 'chr10R_anchor': 0,
-            'chr11L_anchor': 0, 'chr11R_anchor': 0, 'chr12L_anchor': 1, 'chr12R_anchor': 7,
-            'chr13L_anchor': 1, 'chr13R_anchor': 0, 'chr14L_anchor': 5, 'chr14R_anchor': 1,
-            'chr15L_anchor': 0, 'chr15R_anchor': 1, 'chr16L_anchor': 1, 'chr16R_anchor': 1
-        }
-    elif '7021' in base_name:
-        y_prime_numbers = {
-            'chr1L_anchor': 0, 'chr1R_anchor': 0, 'chr2L_anchor': 1, 'chr2R_anchor': 0,
-            'chr3L_anchor': 0, 'chr3R_anchor': 0, 'chr4L_anchor': 0, 'chr4R_anchor': 8,
-            'chr5L_anchor': 1, 'chr5R_anchor': 1, 'chr6L_anchor': 1, 'chr6R_anchor': 0,
-            'chr7L_anchor': 0, 'chr7R_anchor': 1, 'chr8L_anchor': 1, 'chr8R_anchor': 1,
-            'chr9L_anchor': 1, 'chr9R_anchor': 0, 'chr10L_anchor': 1, 'chr10R_anchor': 0,
-            'chr11L_anchor': 0, 'chr11R_anchor': 0, 'chr12L_anchor': 1, 'chr12R_anchor': 6,
-            'chr13L_anchor': 1, 'chr13R_anchor': 0, 'chr14L_anchor': 5, 'chr14R_anchor': 1,
-            'chr15L_anchor': 0, 'chr15R_anchor': 1, 'chr16L_anchor': 1, 'chr16R_anchor': 1
-        }
-    elif '7093' in base_name:
-        y_prime_numbers = {
-            'chr1L_anchor': 1, 'chr1R_anchor': 0, 'chr2L_anchor': 1, 'chr2R_anchor': 0,
-            'chr3L_anchor': 0, 'chr3R_anchor': 0, 'chr4L_anchor': 0, 'chr4R_anchor': 7,
-            'chr5L_anchor': 1, 'chr5R_anchor': 1, 'chr6L_anchor': 1, 'chr6R_anchor': 0,
-            'chr7L_anchor': 0, 'chr7R_anchor': 1, 'chr8L_anchor': 1, 'chr8R_anchor': 1,
-            'chr9L_anchor': 2, 'chr9R_anchor': 0, 'chr10L_anchor': 1, 'chr10R_anchor': 0,
-            'chr11L_anchor': 0, 'chr11R_anchor': 0, 'chr12L_anchor': 1, 'chr12R_anchor': 1,
-            'chr13L_anchor': 1, 'chr13R_anchor': 0, 'chr14L_anchor': 4, 'chr14R_anchor': 1,
-            'chr15L_anchor': 0, 'chr15R_anchor': 1, 'chr16L_anchor': 1, 'chr16R_anchor': 1
-        }
-    elif '7154' in base_name:
-        y_prime_numbers = {
-            'chr1L_anchor': 0, 'chr1R_anchor': 0, 'chr2L_anchor': 1, 'chr2R_anchor': 0,
-            'chr3L_anchor': 0, 'chr3R_anchor': 0, 'chr4L_anchor': 0, 'chr4R_anchor': 0,
-            'chr5L_anchor': 1, 'chr5R_anchor': 1, 'chr6L_anchor': 1, 'chr6R_anchor': 0,
-            'chr7L_anchor': 0, 'chr7R_anchor': 1, 'chr8L_anchor': 1, 'chr8R_anchor': 1,
-            'chr9L_anchor': 1, 'chr9R_anchor': 0, 'chr10L_anchor': 1, 'chr10R_anchor': 0,
-            'chr11L_anchor': 0, 'chr11R_anchor': 0, 'chr12L_anchor': 1, 'chr12R_anchor': 5,
-            'chr13L_anchor': 1, 'chr13R_anchor': 0, 'chr14L_anchor': 1, 'chr14R_anchor': 1,
-            'chr15L_anchor': 0, 'chr15R_anchor': 1, 'chr16L_anchor': 1, 'chr16R_anchor': 1
-        }
-    elif '7172' in base_name:
-        y_prime_numbers = {
-            'chr1L_anchor': 0, 'chr1R_anchor': 0, 'chr2L_anchor': 1, 'chr2R_anchor': 0,
-            'chr3L_anchor': 0, 'chr3R_anchor': 0, 'chr4L_anchor': 0, 'chr4R_anchor': 7,
-            'chr5L_anchor': 1, 'chr5R_anchor': 1, 'chr6L_anchor': 1, 'chr6R_anchor': 0,
-            'chr7L_anchor': 0, 'chr7R_anchor': 1, 'chr8L_anchor': 1, 'chr8R_anchor': 1,
-            'chr9L_anchor': 1, 'chr9R_anchor': 0, 'chr10L_anchor': 1, 'chr10R_anchor': 0,
-            'chr11L_anchor': 0, 'chr11R_anchor': 0, 'chr12L_anchor': 1, 'chr12R_anchor': 8,
-            'chr13L_anchor': 1, 'chr13R_anchor': 0, 'chr14L_anchor': 3, 'chr14R_anchor': 1,
-            'chr15L_anchor': 0, 'chr15R_anchor': 1, 'chr16L_anchor': 3, 'chr16R_anchor': 1
-        }
-    elif '7174' in base_name:
-        y_prime_numbers = {
-            'chr1L_anchor': 0, 'chr1R_anchor': 0, 'chr2L_anchor': 1, 'chr2R_anchor': 0,
-            'chr3L_anchor': 0, 'chr3R_anchor': 0, 'chr4L_anchor': 0, 'chr4R_anchor': 9,
-            'chr5L_anchor': 1, 'chr5R_anchor': 1, 'chr6L_anchor': 1, 'chr6R_anchor': 0,
-            'chr7L_anchor': 0, 'chr7R_anchor': 1, 'chr8L_anchor': 1, 'chr8R_anchor': 1,
-            'chr9L_anchor': 1, 'chr9R_anchor': 0, 'chr10L_anchor': 1, 'chr10R_anchor': 0,
-            'chr11L_anchor': 0, 'chr11R_anchor': 0, 'chr12L_anchor': 1, 'chr12R_anchor': 7,
-            'chr13L_anchor': 1, 'chr13R_anchor': 0, 'chr14L_anchor': 5, 'chr14R_anchor': 1,
-            'chr15L_anchor': 0, 'chr15R_anchor': 1, 'chr16L_anchor': 1, 'chr16R_anchor': 1
-        }
-    elif '7250' in base_name:
-        y_prime_numbers = {
-            'chr1L_anchor': 0, 'chr1R_anchor': 0, 'chr2L_anchor': 1, 'chr2R_anchor': 0,
-            'chr3L_anchor': 0, 'chr3R_anchor': 0, 'chr4L_anchor': 1, 'chr4R_anchor': 7,
-            'chr5L_anchor': 1, 'chr5R_anchor': 1, 'chr6L_anchor': 1, 'chr6R_anchor': 0,
-            'chr7L_anchor': 0, 'chr7R_anchor': 1, 'chr8L_anchor': 1, 'chr8R_anchor': 1,
-            'chr9L_anchor': 1, 'chr9R_anchor': 0, 'chr10L_anchor': 1, 'chr10R_anchor': 0,
-            'chr11L_anchor': 0, 'chr11R_anchor': 0, 'chr12L_anchor': 1, 'chr12R_anchor': 10,
-            'chr13L_anchor': 1, 'chr13R_anchor': 0, 'chr14L_anchor': 6, 'chr14R_anchor': 1,
-            'chr15L_anchor': 0, 'chr15R_anchor': 1, 'chr16L_anchor': 1, 'chr16R_anchor': 1
-        }
-    elif '7302' in base_name:
-        y_prime_numbers = {
-            'chr1L_anchor': 0, 'chr1R_anchor': 0, 'chr2L_anchor': 1, 'chr2R_anchor': 0,
-            'chr3L_anchor': 0, 'chr3R_anchor': 0, 'chr4L_anchor': 0, 'chr4R_anchor': 7,
-            'chr5L_anchor': 1, 'chr5R_anchor': 1, 'chr6L_anchor': 1, 'chr6R_anchor': 0,
-            'chr7L_anchor': 0, 'chr7R_anchor': 1, 'chr8L_anchor': 1, 'chr8R_anchor': 1,
-            'chr9L_anchor': 1, 'chr9R_anchor': 0, 'chr10L_anchor': 1, 'chr10R_anchor': 0,
-            'chr11L_anchor': 0, 'chr11R_anchor': 0, 'chr12L_anchor': 1, 'chr12R_anchor': 6,
-            'chr13L_anchor': 4, 'chr13R_anchor': 0, 'chr14L_anchor': 5, 'chr14R_anchor': 1,
-            'chr15L_anchor': 0, 'chr15R_anchor': 1, 'chr16L_anchor': 1, 'chr16R_anchor': 1
-        }
-    elif '7321' in base_name:
-        y_prime_numbers = {
-            'chr1L_anchor': 0, 'chr1R_anchor': 0, 'chr2L_anchor': 1, 'chr2R_anchor': 0,
-            'chr3L_anchor': 0, 'chr3R_anchor': 0, 'chr4L_anchor': 0, 'chr4R_anchor': 4,
-            'chr5L_anchor': 1, 'chr5R_anchor': 5, 'chr6L_anchor': 1, 'chr6R_anchor': 0,
-            'chr7L_anchor': 0, 'chr7R_anchor': 5, 'chr8L_anchor': 5, 'chr8R_anchor': 1,
-            'chr9L_anchor': 1, 'chr9R_anchor': 1, 'chr10L_anchor': 1, 'chr10R_anchor': 0,
-            'chr11L_anchor': 0, 'chr11R_anchor': 0, 'chr12L_anchor': 1, 'chr12R_anchor': 4,
-            'chr13L_anchor': 1, 'chr13R_anchor': 0, 'chr14L_anchor': 7, 'chr14R_anchor': 1,
-            'chr15L_anchor': 0, 'chr15R_anchor': 1, 'chr16L_anchor': 1, 'chr16R_anchor': 1
-        }
-    elif '7323' in base_name:
-        y_prime_numbers = {
-            'chr1L_anchor': 0, 'chr1R_anchor': 0, 'chr2L_anchor': 1, 'chr2R_anchor': 0,
-            'chr3L_anchor': 0, 'chr3R_anchor': 0, 'chr4L_anchor': 0, 'chr4R_anchor': 9,
-            'chr5L_anchor': 1, 'chr5R_anchor': 1, 'chr6L_anchor': 1, 'chr6R_anchor': 0,
-            'chr7L_anchor': 0, 'chr7R_anchor': 1, 'chr8L_anchor': 1, 'chr8R_anchor': 1,
-            'chr9L_anchor': 1, 'chr9R_anchor': 0, 'chr10L_anchor': 1, 'chr10R_anchor': 0,
-            'chr11L_anchor': 0, 'chr11R_anchor': 0, 'chr12L_anchor': 1, 'chr12R_anchor': 1,
-            'chr13L_anchor': 1, 'chr13R_anchor': 0, 'chr14L_anchor': 4, 'chr14R_anchor': 1,
-            'chr15L_anchor': 0, 'chr15R_anchor': 1, 'chr16L_anchor': 1, 'chr16R_anchor': 1
-        }
-    elif '7324' in base_name:
-        y_prime_numbers = {
-            'chr1L_anchor': 0, 'chr1R_anchor': 0, 'chr2L_anchor': 1, 'chr2R_anchor': 0,
-            'chr3L_anchor': 0, 'chr3R_anchor': 0, 'chr4L_anchor': 0, 'chr4R_anchor': 14,
-            'chr5L_anchor': 1, 'chr5R_anchor': 1, 'chr6L_anchor': 0, 'chr6R_anchor': 0,
-            'chr7L_anchor': 0, 'chr7R_anchor': 1, 'chr8L_anchor': 5, 'chr8R_anchor': 1,
-            'chr9L_anchor': 1, 'chr9R_anchor': 1, 'chr10L_anchor': 1, 'chr10R_anchor': 0,
-            'chr11L_anchor': 0, 'chr11R_anchor': 0, 'chr12L_anchor': 1, 'chr12R_anchor': 10,
-            'chr13L_anchor': 1, 'chr13R_anchor': 0, 'chr14L_anchor': 13, 'chr14R_anchor': 1,
-            'chr15L_anchor': 0, 'chr15R_anchor': 1, 'chr16L_anchor': 1, 'chr16R_anchor': 1
-        }
-    elif '7372' in base_name:
-        y_prime_numbers = {
-            'chr1L_anchor': 0, 'chr1R_anchor': 0, 'chr2L_anchor': 1, 'chr2R_anchor': 0,
-            'chr3L_anchor': 0, 'chr3R_anchor': 0, 'chr4L_anchor': 0, 'chr4R_anchor': 7,
-            'chr5L_anchor': 1, 'chr5R_anchor': 1, 'chr6L_anchor': 1, 'chr6R_anchor': 0,
-            'chr7L_anchor': 0, 'chr7R_anchor': 1, 'chr8L_anchor': 1, 'chr8R_anchor': 1,
-            'chr9L_anchor': 1, 'chr9R_anchor': 0, 'chr10L_anchor': 1, 'chr10R_anchor': 0,
-            'chr11L_anchor': 0, 'chr11R_anchor': 0, 'chr12L_anchor': 1, 'chr12R_anchor': 7,
-            'chr13L_anchor': 1, 'chr13R_anchor': 0, 'chr14L_anchor': 5, 'chr14R_anchor': 1,
-            'chr15L_anchor': 0, 'chr15R_anchor': 1, 'chr16L_anchor': 1, 'chr16R_anchor': 1
-        }
-    elif 'KRLT3' in base_name or '7637' in base_name:
-        y_prime_numbers = {
-            'chr1L_anchor': 0, 'chr1R_anchor': 0, 'chr2L_anchor': 1, 'chr2R_anchor': 1,
-            'chr3L_anchor': 0, 'chr3R_anchor': 0, 'chr4L_anchor': 0, 'chr4R_anchor': 4,
-            'chr5L_anchor': 1, 'chr5R_anchor': 1, 'chr6L_anchor': 2, 'chr6R_anchor': 0,
-            'chr7L_anchor': 0, 'chr7R_anchor': 1, 'chr8L_anchor': 1, 'chr8R_anchor': 1,
-            'chr9L_anchor': 1, 'chr9R_anchor': 0, 'chr10L_anchor': 1, 'chr10R_anchor': 0,
-            'chr11L_anchor': 0, 'chr11R_anchor': 0, 'chr12L_anchor': 1, 'chr12R_anchor': 7,
-            'chr13L_anchor': 1, 'chr13R_anchor': 0, 'chr14L_anchor': 5, 'chr14R_anchor': 1,
-            'chr15L_anchor': 0, 'chr15R_anchor': 1, 'chr16L_anchor': 1, 'chr16R_anchor': 1
-        }
-    elif 'tlc1' in base_name:
-        y_prime_numbers = {
-            'chr1L_anchor': 0, 'chr1R_anchor': 1, 'chr2L_anchor': 0, 'chr2R_anchor': 0,
-            'chr3L_anchor': 0, 'chr3R_anchor': 0, 'chr4L_anchor': 0, 'chr4R_anchor': 0,
-            'chr5L_anchor': 1, 'chr5R_anchor': 0, 'chr6L_anchor': 1, 'chr6R_anchor': 1,
-            'chr7L_anchor': 0, 'chr7R_anchor': 0, 'chr8L_anchor': 0, 'chr8R_anchor': 1,
-            'chr9L_anchor': 0, 'chr9R_anchor': 1, 'chr10L_anchor': 0, 'chr10R_anchor': 0,
-            'chr11L_anchor': 0, 'chr11R_anchor': 1, 'chr12L_anchor': 0, 'chr12R_anchor': 0,
-            'chr13L_anchor': 0, 'chr13R_anchor': 0, 'chr14L_anchor': 0, 'chr14R_anchor': 1,
-            'chr15L_anchor': 0, 'chr15R_anchor': 0, 'chr16L_anchor': 0, 'chr16R_anchor': 1
-        }
-    else:  # Default to 6991 (WildType)
-        y_prime_numbers = {
-            'chr1L_anchor': 0, 'chr1R_anchor': 0, 'chr2L_anchor': 1, 'chr2R_anchor': 0,
-            'chr3L_anchor': 0, 'chr3R_anchor': 0, 'chr4L_anchor': 0, 'chr4R_anchor': 7,
-            'chr5L_anchor': 1, 'chr5R_anchor': 1, 'chr6L_anchor': 1, 'chr6R_anchor': 0,
-            'chr7L_anchor': 0, 'chr7R_anchor': 1, 'chr8L_anchor': 1, 'chr8R_anchor': 1,
-            'chr9L_anchor': 1, 'chr9R_anchor': 0, 'chr10L_anchor': 1, 'chr10R_anchor': 0,
-            'chr11L_anchor': 0, 'chr11R_anchor': 0, 'chr12L_anchor': 1, 'chr12R_anchor': 7,
-            'chr13L_anchor': 1, 'chr13R_anchor': 0, 'chr14L_anchor': 5, 'chr14R_anchor': 1,
-            'chr15L_anchor': 0, 'chr15R_anchor': 1, 'chr16L_anchor': 1, 'chr16R_anchor': 1
-        }
-
-    return y_prime_numbers[anchor_name]
+def y_prime_change_calc(anchor_name):
+    if anchor_name not in expected_y_primes:
+        sys.exit(f"ERROR: {anchor_name} has no expected Y' count in {args.expected_y_primes} "
+                 f"(row '{strain_key}'). Add a column for it.")
+    return expected_y_primes[anchor_name]
 
 
 def assign_delta_y_prime_sign(y_primes_relative_to_ref):
@@ -253,8 +101,7 @@ df_filtered = df_filtered.sort_values(['read_id', 'match_start_on_read', 'bitsco
 df_filtered['match_length'] = df_filtered.apply(
     lambda r: match_length_calc(r['match_start_on_anchor'], r['match_end_on_anchor']), axis=1)
 
-chr_l_end_list = [f'chr{n}L_anchor' for n in range(1, 17)]
-df_filtered['l_end_chr']          = df_filtered['anchor_name'].apply(lambda x: x in chr_l_end_list)
+df_filtered['l_end_chr']          = df_filtered['anchor_name'].apply(is_left_end)
 df_filtered['alignment_direction'] = df_filtered.apply(
     lambda r: read_direction(r['match_start_on_anchor'], r['match_end_on_anchor']), axis=1)
 df_filtered['repeat_type']        = df_filtered.apply(
@@ -271,7 +118,7 @@ df_combined = pd.merge(df_repeat_results, read_y_prime_counts, on='read_id', how
 df_combined['y_prime_probe_count'] = df_combined['y_prime_probe_count'].fillna(0)
 df_combined = df_combined.dropna(subset=['anchor_name'])
 
-df_combined['reference_y_primes']           = df_combined['anchor_name'].apply(lambda a: y_prime_change_calc(a, base_name))
+df_combined['reference_y_primes']           = df_combined['anchor_name'].apply(y_prime_change_calc)
 df_combined['y_primes_relative_to_ref']     = df_combined['y_prime_probe_count'] - df_combined['reference_y_primes']
 df_combined['delta_y_prime_sign']           = df_combined['y_primes_relative_to_ref'].apply(assign_delta_y_prime_sign)
 df_combined['reference_y_prime_end_status'] = df_combined['reference_y_primes'].apply(assign_reference_y_prime_end_status)
@@ -280,11 +127,10 @@ df_combined['y_prime_type_delta_y_prime_sign'] = df_combined['delta_y_prime_sign
 
 print(df_combined)
 
-chr_end_list = ['1L','1R','2L','2R','3L','3R','4L','4R','5L','5R','6L','6R','7L','7R','8L','8R',
-                '9L','9R','10L','10R','11L','11R','12L','12R','13L','13R','14L','14R','15L','15R','16L','16R']
+df_combined['chr_end']      = df_combined['anchor_name'].apply(chr_end_of)
+chr_end_list   = sort_chr_ends(df_combined['chr_end'].unique())
 chr_end_sorter = {c: i for i, c in enumerate(chr_end_list)}
 
-df_combined['chr_end']      = df_combined['anchor_name'].apply(lambda a: a.strip('chr _anchor'))
 df_combined['chr_end_rank'] = df_combined['chr_end'].map(chr_end_sorter)
 df_combined.sort_values('chr_end_rank', ascending=True, inplace=True)
 
@@ -292,8 +138,9 @@ df_combined.to_csv(output_tsv_f_name, sep='\t', index=False)
 print(f'Written: {output_tsv_f_name}')
 
 
-# ---- Good telomere reads filter   NOTE: 'repeat_length' >= 30 can be adjusted as needed (e.g. 'repeat length' > 40) ----
-df_good_reads = df_combined.loc[(df_combined['repeat_length'] >= 30) & (df_combined['Adapter_After_Telomere'] == True)]
+# ---- Good telomere reads: repeat_length >= --min-repeat-length (set by the reference profile) ----
+print(f'Good telomere reads: repeat_length >= {args.min_repeat_length} and adapter after telomere')
+df_good_reads = df_combined.loc[(df_combined['repeat_length'] >= args.min_repeat_length) & (df_combined['Adapter_After_Telomere'] == True)]
 print('Reads in df_good_reads:')
 print(df_good_reads)
 print(df_good_reads['y_prime_probe_count'].value_counts())
@@ -317,23 +164,17 @@ with open(output_stats_f_name, 'w') as f:
 # Y prime plots
 # ---------------------------------------------------------------------------
 
-def y_prime_count_violin_strip_plot(dataframe, plot_scale=(22, 9)):
+def y_prime_count_violin_strip_plot(dataframe, section='all', plot_scale=(22, 9)):
 
     sns.set(style="whitegrid")
 
-    chr_order = [f'{n}{arm}' for n in range(1, 17) for arm in ('L', 'R')]
-    chr_list  = [c for c in chr_order if c in dataframe['chr_end'].unique()]
+    chr_list = [c for c in chr_end_list if c in dataframe['chr_end'].unique()]
 
     if not chr_list:
-        print(f'Warning: no chr_end values found in data, skipping y_prime_count_violin_strip_plot')
+        print(f'Warning: no chr_end values found in data, skipping y_prime_count_violin_strip_plot ({section})')
         return
 
-    full_color_palette = ['#641E16', '#512E5F', '#4A235A', '#154360', '#2E86C1', '#0E6251', '#0B5345', '#145A32',
-                          '#7D6608', '#7E5109', '#D35400', '#626567', '#4D5656', '#212F3C', '#17202A', '#F93409',
-                          '#FFED24', '#CD6155', '#D7BDE2', '#BB8FCE', '#A9CCE3', '#AED6F1', '#A3E4D7', '#45B39D',
-                          '#229954', '#F7DC6F', '#F5B041', '#E59866', '#D7DBDD', '#95A5A6', '#5D6D7E', '#ABB2B9',
-                          '#FFC2B4', '#FFFEB4']
-    chr_color_dict = dict(zip(chr_order, full_color_palette))
+    chr_color_dict = chr_palette(chr_end_list)
     chr_color_code = [chr_color_dict[c] for c in chr_list]
     sns.set_palette(chr_color_code)
 
@@ -342,7 +183,7 @@ def y_prime_count_violin_strip_plot(dataframe, plot_scale=(22, 9)):
     sns.stripplot(x='chr_end', order=chr_list, y='y_primes_relative_to_ref', data=dataframe, linewidth=0.5, alpha=0.6, edgecolor="k", s=4, color="#FF2400", ax=ax)
     
     total_reads = len(dataframe)
-    ax.set_title(f'{base_name} Delta Y Primes (N = {total_reads} Reads, Ave. Y Prime to ref = {dataframe["y_primes_relative_to_ref"].mean():.3f})',
+    ax.set_title(f'{base_name} {section} Delta Y Primes (N = {total_reads} Reads, Ave. Y Prime to ref = {dataframe["y_primes_relative_to_ref"].mean():.3f})',
                  fontweight="bold", fontsize=20, color='k', pad=15)
     plt.xlabel("Chromosome End", fontweight="bold", fontsize=20)
     plt.ylabel("Delta Y Primes", fontweight="bold", fontsize=30)
@@ -360,7 +201,8 @@ def y_prime_count_violin_strip_plot(dataframe, plot_scale=(22, 9)):
                  ha='center', fontsize=10, fontweight="bold")
     """
 
-    save_file_name = os.path.join(figures_dir, f'{base_name}_delta_y_primes.png')
+    suffix = '' if section == 'all' else f'_{section}'
+    save_file_name = os.path.join(figures_dir, f'{base_name}{suffix}_delta_y_primes.png')
     print(f'Graphing {save_file_name}...')
     plt.savefig(save_file_name, dpi=300, format="png")
     plt.close()
@@ -395,9 +237,36 @@ def delta_sign_violin_strip_plot(dataframe, plot_scale=(16, 9)):
     plt.close()
 
 
+def ref_y_prime_type_delta_barplot(dataframe, size=(16, 11)):
+    """Percentage of -, same and + reads within each reference Y' class (0, 1, 2+)."""
+    if dataframe.empty:
+        return
+    sns.set(style="ticks")
+    fig, ax = plt.subplots(figsize=size)
+    normalized = (dataframe.groupby(['reference_y_prime_end_status', 'delta_y_prime_sign']).size()
+                  / dataframe.groupby('reference_y_prime_end_status').size() * 100).reset_index(name='percentage')
+    sns.barplot(data=normalized, x='reference_y_prime_end_status', y='percentage', hue='delta_y_prime_sign',
+                hue_order=['-', 'same', '+'], palette=['#e80008', '#00b6ff', '#00ff16'], ax=ax)
+    ax.set_ylabel("Percentage of each Y Prime Type")
+    ax.set_xlabel('')
+    ax.set_title(f'{base_name} Delta by Reference Y Prime Type')
+    ax.legend(title='Delta Y Prime')
+    save_file_name = os.path.join(figures_dir, f'{base_name}_ref_y_prime_type_delta.png')
+    print(f'Graphing {save_file_name}...')
+    plt.savefig(save_file_name, dpi=300, format="png")
+    plt.close()
+
+
 # ---- Call plots on good telomere reads ----
 df_y_prime = df_good_reads.dropna(subset=['y_primes_relative_to_ref', 'chr_end'])
 
+if df_y_prime.empty:
+    print("No good telomere reads with Y' information; skipping Y' plots.")
+    sys.exit(0)
+
 y_prime_count_violin_strip_plot(df_y_prime)
+y_prime_count_violin_strip_plot(df_y_prime[df_y_prime['y_primes_relative_to_ref'] > 0], section='gain')
 
 delta_sign_violin_strip_plot(df_y_prime)
+
+ref_y_prime_type_delta_barplot(df_y_prime)

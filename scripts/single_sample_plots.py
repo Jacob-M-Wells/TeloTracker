@@ -4,10 +4,19 @@ import matplotlib.pyplot as plt
 import seaborn as sns
 import numpy as np
 import sys
+import argparse
 
-# Usage: single_sample_plots.py <base_name> <output_dir>
-base_name  = sys.argv[1]
-output_dir = sys.argv[2]
+from telotracker_common import sort_chr_ends, chr_palette, chr_end_of
+
+parser = argparse.ArgumentParser(description='Telomere length plots for one sample.')
+parser.add_argument('base_name')
+parser.add_argument('output_dir')
+parser.add_argument('--min-repeat-length', type=float, default=30,
+                    help='Reads with repeat_length >= this (and an adapter after the telomere) are plotted')
+args = parser.parse_args()
+
+base_name  = args.base_name
+output_dir = args.output_dir
 
 print("Starting single_sample_plots.py")
 print(f'Opening {base_name}...')
@@ -55,16 +64,10 @@ def histogram_plot_500bp_chr_facet(dataframe, size=(16, 11)):
     num_reads_in_graph = len(dataframe)
     sns.set(style="ticks")
 
-    chr_list = ['chr1R_anchor', 'chr2R_anchor', 'chr3R_anchor', 'chr4R_anchor', 'chr5R_anchor',
-                'chr6R_anchor', 'chr7R_anchor', 'chr8R_anchor', 'chr9R_anchor', 'chr10R_anchor',
-                'chr11R_anchor', 'chr12R_anchor', 'chr13R_anchor', 'chr14R_anchor', 'chr15R_anchor',
-                'chr16R_anchor', 'chr17R_anchor', 'chr1L_anchor', 'chr2L_anchor', 'chr3L_anchor',
-                'chr4L_anchor', 'chr5L_anchor', 'chr6L_anchor', 'chr7L_anchor', 'chr8L_anchor',
-                'chr9L_anchor', 'chr10L_anchor', 'chr11L_anchor', 'chr12L_anchor', 'chr13L_anchor',
-                'chr14L_anchor', 'chr15L_anchor', 'chr16L_anchor', 'chr17L_anchor']
-
-    # Only include chromosomes that actually appear in the data
-    chr_list = [c for c in chr_list if c in dataframe['anchor_name'].unique()]
+    # R ends then L ends, natural order, only chromosome ends present in the data
+    present  = dataframe['anchor_name'].unique()
+    chr_list = (sort_chr_ends([c for c in present if chr_end_of(c).endswith('R')]) +
+                sort_chr_ends([c for c in present if chr_end_of(c).endswith('L')]))
 
     chr_color_code = sns.color_palette("husl", len(chr_list))
 
@@ -73,7 +76,9 @@ def histogram_plot_500bp_chr_facet(dataframe, size=(16, 11)):
 
     g.map(sns.histplot, 'repeat_length', binwidth=25, binrange=(0, 500), stat="percent", alpha=0.5)
 
-    for ax, (anchor_name, subset) in zip(g.axes.flat, dataframe.groupby("anchor_name", sort=False)):
+    # Pair each panel with its own chromosome end (col_order), not groupby order
+    for ax, anchor_name in zip(g.axes.flat, chr_list):
+        subset = dataframe[dataframe['anchor_name'] == anchor_name]
         median_value = np.round(subset['repeat_length'].median())
         ax.axvline(median_value, color='black', linestyle='--', linewidth=2)
         ax.text(ax.get_xlim()[1] * 0.9, ax.get_ylim()[1] * 0.9, f'Median: {int(median_value)}',
@@ -92,21 +97,8 @@ def histogram_plot_500bp_chr_facet(dataframe, size=(16, 11)):
     plt.close()
 
 
-def histogram_plot_individual_chr_repeat(dataframe, size=(16, 11), chr_anchor=None):
-    chr_color_dict = {
-        'chr1R_anchor': '#641E16', 'chr2R_anchor': '#512E5F', 'chr3R_anchor': '#4A235A',
-        'chr4R_anchor': '#154360', 'chr5R_anchor': '#2E86C1', 'chr6R_anchor': '#0E6251',
-        'chr7R_anchor': '#0B5345', 'chr8R_anchor': '#145A32', 'chr9R_anchor': '#7D6608',
-        'chr10R_anchor': '#7E5109', 'chr11R_anchor': '#D35400', 'chr12R_anchor': '#626567',
-        'chr13R_anchor': '#4D5656', 'chr14R_anchor': '#212F3C', 'chr15R_anchor': '#17202A',
-        'chr16R_anchor': '#F93409',
-        'chr1L_anchor': '#CD6155', 'chr2L_anchor': '#D7BDE2', 'chr3L_anchor': '#BB8FCE',
-        'chr4L_anchor': '#A9CCE3', 'chr5L_anchor': '#AED6F1', 'chr6L_anchor': '#A3E4D7',
-        'chr7L_anchor': '#45B39D', 'chr8L_anchor': '#229954', 'chr9L_anchor': '#F7DC6F',
-        'chr10L_anchor': '#F5B041', 'chr11L_anchor': '#E59866', 'chr12L_anchor': '#D7DBDD',
-        'chr13L_anchor': '#95A5A6', 'chr14L_anchor': '#5D6D7E', 'chr15L_anchor': '#ABB2B9',
-        'chr16L_anchor': '#FFC2B4'
-    }
+def histogram_plot_individual_chr_repeat(dataframe, size=(16, 11), chr_anchor=None, chr_color_dict=None):
+    chr_color_dict = chr_color_dict or {}
     title_name = base_name
     num_reads_in_graph = len(dataframe)
     sns.set(style="ticks")
@@ -155,15 +147,9 @@ def y_prime_count_violin_strip_plot(dataframe, x_plot='chr_end', y_plot='y_prime
 
     sns.set(style="whitegrid")
 
-    chr_list = ([f'chr{n}R' for n in range(1, 17)] +
-                [f'chr{n}L' for n in range(1, 17)])
-    chr_list = [c for c in chr_list if c in dataframe[x_plot].unique()]
-
-    chr_color_code = ['#641E16', '#512E5F', '#4A235A', '#154360', '#2E86C1', '#0E6251', '#0B5345', '#145A32', '#7D6608', '#7E5109',
-                      '#D35400', '#626567', '#4D5656', '#212F3C', '#17202A', '#F93409', '#FFED24', '#CD6155', '#D7BDE2', '#BB8FCE',
-                      '#A9CCE3', '#AED6F1', '#A3E4D7', '#45B39D', '#229954', '#F7DC6F', '#F5B041', '#E59866', '#D7DBDD', '#95A5A6',
-                      '#5D6D7E', '#ABB2B9', '#FFC2B4', '#FFFEB4']
-    chr_color_code = chr_color_code[:len(chr_list)]
+    chr_list = sort_chr_ends(dataframe[x_plot].dropna().unique())
+    palette  = chr_palette(chr_list)
+    chr_color_code = [palette[c] for c in chr_list]
     sns.set_palette(chr_color_code)
 
     fig, ax = plt.subplots(figsize=plot_scale)
@@ -229,7 +215,17 @@ def delta_sign_violin_strip_plot(dataframe, x_plot='delta_y_prime_sign', y_plot=
 # ---------------------------------------------------------------------------
 
 df_all   = pd.read_csv(input_tsv, sep='\t')
-df_graph = df_all[(df_all['repeat_length'] >= 30) & (df_all['Adapter_After_Telomere'] == True)]
+df_graph = df_all[(df_all['repeat_length'] >= args.min_repeat_length) & (df_all['Adapter_After_Telomere'] == True)]
+print(f'Plotting {len(df_graph)} good telomere reads (repeat_length >= {args.min_repeat_length}, adapter after telomere)')
+
+if df_graph.empty:
+    print('No good telomere reads to plot.')
+    sys.exit(0)
+
+# One colour per chromosome end: R ends then L ends, matching the original palette order
+all_anchors   = df_graph['anchor_name'].unique()
+anchor_colors = chr_palette(sort_chr_ends([a for a in all_anchors if chr_end_of(a).endswith('R')]) +
+                            sort_chr_ends([a for a in all_anchors if chr_end_of(a).endswith('L')]))
 
 # Telomere length plots
 histogram_plot_500bp(df_graph)
@@ -237,7 +233,7 @@ histogram_plot_500bp_chr_facet(df_graph)
 
 for chr_value in df_graph['anchor_name'].unique():
     df_chr = df_graph[df_graph['anchor_name'] == chr_value]
-    histogram_plot_individual_chr_repeat(df_chr, chr_anchor=chr_value)
+    histogram_plot_individual_chr_repeat(df_chr, chr_anchor=chr_value, chr_color_dict=anchor_colors)
 
 histogram_plot_10kb(df_graph)
 
