@@ -8,18 +8,42 @@ from matplotlib.ticker import FuncFormatter
 import argparse
 
 from telotracker_common import (is_left_end, chr_end_of, sort_chr_ends, chr_palette,
-                                load_expected_y_primes, default_reference_path)
+                                load_expected_y_primes, default_reference_path, read_profile)
 
-parser = argparse.ArgumentParser(description="Count Y' probe hits per read and compare to the expected Y' count of each chromosome end.")
+parser = argparse.ArgumentParser(
+    description="Count Y' probe hits per read and compare to the expected Y' count of each chromosome end.",
+    epilog="Examples:\n"
+           "  # TeloTracker output folder (what telomere_analysis.sh runs)\n"
+           "  python scripts/y_prime_analysis.py 6991_day0 results/6991_day0 --strain 6991\n"
+           "  # Any other folder layout, e.g. an older 1003 working directory\n"
+           "  python scripts/y_prime_analysis.py dorado_Rosemary_B2 results/Rosemary_B2 --profile 1003 --strain 6930 \\\n"
+           "      --probe-dir old/dorado_Rosemary_B2/y_prime_blast_results_from_chr_anchored_reads/probes \\\n"
+           "      --telomere-table old/dorado_Rosemary_B2/dorado_Rosemary_B2_post_telo_trimming.tsv",
+    formatter_class=argparse.RawDescriptionHelpFormatter)
 parser.add_argument('base_name')
-parser.add_argument('output_dir')
+parser.add_argument('output_dir', help='Where the Y-prime TSV, figures and stats are written')
+parser.add_argument('--profile', default=None,
+                    help="Reference profile (name in references/profiles/ or a .conf path). Sets the expected-Y' "
+                         "table and the repeat-length cutoff unless those options are given explicitly.")
 parser.add_argument('--strain', default=None,
                     help="Strain number; used to pick the expected-Y' row when base_name has no matching key")
-parser.add_argument('--expected-y-primes', default=default_reference_path('y_prime_expected', 'telomerase_shutoff.tsv'),
-                    help="Expected Y' counts table from the reference profile")
-parser.add_argument('--min-repeat-length', type=float, default=30,
-                    help='Reads with repeat_length >= this (and an adapter after the telomere) are good telomere reads')
+parser.add_argument('--expected-y-primes', default=None,
+                    help="Expected Y' counts table (default: from --profile, else telomerase_shutoff.tsv)")
+parser.add_argument('--min-repeat-length', type=float, default=None,
+                    help='Reads with repeat_length >= this (and an adapter after the telomere) are good telomere reads '
+                         '(default: from --profile, else 30)')
+parser.add_argument('--probe-dir', default=None,
+                    help="Folder of per-end *blasted_probe.tsv files (default: <output_dir>/blast/y_prime_probe)")
+parser.add_argument('--telomere-table', default=None,
+                    help='Fine-trimming results (default: <output_dir>/<base_name>_post_telo_trimming.tsv)')
 args = parser.parse_args()
+
+profile = read_profile(args.profile) if args.profile else {}
+if args.expected_y_primes is None:
+    args.expected_y_primes = profile.get('Y_PRIME_EXPECTED_TSV',
+                                         default_reference_path('y_prime_expected', 'telomerase_shutoff.tsv'))
+if args.min_repeat_length is None:
+    args.min_repeat_length = float(profile.get('MIN_TELOMERE_REPEAT_LENGTH', 30))
 
 base_name  = args.base_name
 output_dir = args.output_dir
@@ -27,7 +51,7 @@ output_dir = args.output_dir
 print("Starting y_prime_analysis.py")
 
 blast_dir      = os.path.join(output_dir, 'blast')
-y_prime_dir    = os.path.join(output_dir, 'blast', 'y_prime_probe')
+y_prime_dir    = args.probe_dir or os.path.join(output_dir, 'blast', 'y_prime_probe')
 graphs_dir     = os.path.join(output_dir, 'graphs')
 figures_dir    = os.path.join(output_dir, 'graphs', 'y_prime_figures')
 stats_dir      = os.path.join(output_dir, 'graphs', 'stats_for_y_primes')
@@ -35,7 +59,7 @@ stats_dir      = os.path.join(output_dir, 'graphs', 'stats_for_y_primes')
 os.makedirs(figures_dir, exist_ok=True)
 os.makedirs(stats_dir,   exist_ok=True)
 
-telomere_repeat_results_input = os.path.join(output_dir, f'{base_name}_post_telo_trimming.tsv')
+telomere_repeat_results_input = args.telomere_table or os.path.join(output_dir, f'{base_name}_post_telo_trimming.tsv')
 output_tsv_f_name             = os.path.join(output_dir, f'{base_name}_post_y_prime_probe.tsv')
 
 strain_key, expected_y_primes = load_expected_y_primes(args.expected_y_primes, base_name, args.strain)
@@ -78,11 +102,14 @@ def assign_read_y_prime_end_status(y_prime_probe_count):
 
 
 # ---- Load all per-chromosome Y' probe blast results ----
-probe_files = [f for f in os.listdir(y_prime_dir) if f.endswith('blasted_probe.tsv')]
-df = pd.DataFrame()
-for f in probe_files:
-    df_temp = pd.read_csv(os.path.join(y_prime_dir, f), sep='\t')
-    df = pd.concat([df, df_temp])
+# Header-only files (ends with no Y' hits) are skipped; concatenating empty tables triggers a pandas FutureWarning
+probe_files = sorted(f for f in os.listdir(y_prime_dir) if f.endswith('blasted_probe.tsv'))
+if not probe_files:
+    sys.exit(f"ERROR: no *blasted_probe.tsv files in {y_prime_dir}")
+tables = [pd.read_csv(os.path.join(y_prime_dir, f), sep='\t') for f in probe_files]
+non_empty = [t for t in tables if not t.empty]
+df = pd.concat(non_empty, ignore_index=True) if non_empty else tables[0].iloc[0:0]
+print(f"Y' probe results: {len(probe_files)} files from {y_prime_dir}")
 
 # Save combined probe results
 combined_probe_out = os.path.join(y_prime_dir, f'all_{base_name}_probe_matches.tsv')

@@ -135,6 +135,29 @@ def load_expected_y_primes(tsv_path, base_name, strain_number=None):
     return chosen['strain_key'], counts
 
 
+def read_profile(profile):
+    """
+    Read a reference profile (references/profiles/<name>.conf, or a path to a .conf file) into a dict.
+    Only simple KEY=VALUE lines are read; relative paths stay relative to the repository root and are
+    resolved for the *_DB, *_FILE and *_TSV settings.
+    """
+    repo_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    path = profile if os.path.isfile(profile) else os.path.join(repo_dir, 'references', 'profiles', f'{profile}.conf')
+    if not os.path.isfile(path):
+        raise FileNotFoundError(f'Reference profile not found: {profile} ({path})')
+    settings = {}
+    for line in open(path):
+        line = line.split('#', 1)[0].strip()
+        if '=' not in line:
+            continue
+        key, value = line.split('=', 1)
+        value = value.strip().strip('"').strip("'")
+        if key.endswith(('_DB', '_FILE', '_TSV')) and value and not os.path.isabs(value):
+            value = os.path.join(repo_dir, value)
+        settings[key.strip()] = value
+    return settings
+
+
 def default_reference_path(*parts):
     """Path inside the repository's references/ directory."""
     repo_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

@@ -1,10 +1,12 @@
 # Expected (reference) Y-prime count per chromosome end, used for delta Y-prime calculations.
 # Row selection: the first row whose strain_key (aliases separated by |) appears in the sample base_name;
 # otherwise a row whose key equals the strain_number argument; otherwise the "default" row.
-# 1003 wild-type counts use the corrected values (5L=2, 13R=0, 16R=2).
+# Counts are the original Day 0 observations for each genotype.
+# 6930 (pif1-S70,72A): counts from the 6930 telomere-sequencing runs (Rosemary A2, B1, B2).
 strain_key	1L	1R	2L	2R	3L	3R	4L	4R	5L	5R	6L	6R	7L	7R	8L	8R	9L	9R	10L	10R	11L	11R	12L	12R	13L	13R	14L	14R	15L	15R	16L	16R	17L	17R
-1003	1	4	0	0	0	0	0	2	2	1	1	0	0	1	2	1	0	0	0	1	2	0	0	1	0	0	1	0	0	1	1	2	0	0
+1003	1	4	0	0	0	0	0	2	1	1	1	0	0	1	2	1	0	0	0	1	2	0	0	1	0	1	1	0	0	1	1	1	0	0
 2191	1	4	0	0	0	0	0	2	1	1	1	0	0	1	2	1	0	0	0	1	2	0	0	1	0	0	1	0	0	1	1	2	0	0
 5968	1	4	0	0	0	0	0	2	1	1	1	0	0	1	2	1	0	0	0	1	2	0	0	1	0	0	1	0	0	1	1	1	0	0
 6098	1	4	0	0	0	0	0	2	1	1	1	0	0	1	2	1	0	0	0	1	2	0	0	1	0	0	1	0	0	1	1	2	0	0
-default	1	4	0	0	0	0	0	2	2	1	1	0	0	1	2	1	0	0	0	1	2	0	0	1	0	0	1	0	0	1	1	2	0	0
+6930	1	4	0	0	0	0	0	2	2	1	1	0	0	1	2	1	0	0	0	1	2	0	0	1	0	0	1	0	0	1	1	2	0	0
+default	1	4	0	0	0	0	0	2	1	1	1	0	0	1	2	1	0	0	0	1	2	0	0	1	0	1	1	0	0	1	1	1	0	0
