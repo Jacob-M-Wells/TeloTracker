@@ -60,7 +60,7 @@ Running `telomere_analysis.sh` begins with a core analysis step that identifies 
 
 ## Requirements
 
-TeloTracker is designed to run on an HPC cluster (tested on the University of Iowa Argon HPC) but can also be run on a local machine. Adjust thread and memory settings at the top of each script to match your environment.
+TeloTracker is designed to run on an HPC cluster (tested on the University of Iowa Argon HPC) but can also be run on a local machine. Set the number of CPU threads with the `THREADS` environment variable (see [Configuration](#configuration)).
 
 ---
 
@@ -80,16 +80,25 @@ bash telomere_analysis.sh [--profile NAME] <input> <base_name> <output_dir> <str
 
 **Examples:**
 
+Telomerase shutoff strains (6991, 7172, 7302) use the default `telomerase_shutoff` profile, so no `--profile` is needed:
+
 ```bash
-# Core analysis only (steps 0–6), default telomerase_shutoff profile
-bash telomere_analysis.sh data/6991_day0_with_selection-subset.fastq.gz 6991_day0 ./results 6991
+# Core analysis only (steps 0–6)
+bash telomere_analysis.sh data/6991_day0_with_selection-subset.fastq.gz 6991_day0 ./results/6991_day0 6991
 
 # Full analysis including recombination (steps 0–10)
-bash telomere_analysis.sh data/6991_day0_with_selection-subset.fastq.gz 6991_day0 ./results 6991 references/6991_features
-
-# AM1003 background (17 chromosomes), using the included 1003 test subset
-bash telomere_analysis.sh --profile 1003 data/1003_with_selection-subset.fastq.gz 1003 ./results 1003
+bash telomere_analysis.sh data/6991_day0_with_selection-subset.fastq.gz 6991_day0 ./results/6991_day0 6991 references/6991_features
+bash telomere_analysis.sh data/7172_day0_with_selection-subset.fastq.gz 7172_day0 ./results/7172_day0 7172 references/7172_features
+bash telomere_analysis.sh data/7302_day0_with_selection-subset.fastq.gz 7302_day0 ./results/7302_day0 7302 references/7302_features
 ```
+
+AM1003-background strains (17 chromosomes; 1003 WT, 2191, 5968, 6098, …) need `--profile 1003`. Recombination analysis (steps 7–10) is not available for this reference, so leave out `strain_ref_dir`:
+
+```bash
+bash telomere_analysis.sh --profile 1003 data/1003_with_selection-subset.fastq.gz 1003 ./results/1003 1003
+```
+
+Give each sample its own `output_dir`: steps 7–10 clear and reuse folders inside it, so two samples sharing one `output_dir` can overwrite each other's results.
 
 ### 3. Compare samples or mutants (optional)
 
@@ -195,7 +204,7 @@ Mixed-model p values need at least 2 replicates per genotype; rows with fewer ar
 
 | Step | Description |
 |------|-------------|
-| **0** | Prepare input — convert BAM/FASTQ, filter reads (≥2000 bp, Q≥10), convert to FASTA |
+| **0** | Prepare input — convert BAM/FASTQ, filter reads if the profile asks for it (`telomerase_shutoff`/`telomerase_deletion`: ≥2000 bp, Q≥10; `1003`: no filter), convert to FASTA |
 | **1** | BLAST reads against chromosome anchor sequences |
 | **2** | Filter BLAST results for reads with confirmed chromosome anchors |
 | **3** | Split and label chromosome-anchored reads by arm |
@@ -213,6 +222,21 @@ Mixed-model p values need at least 2 replicates per genotype; rows with fewer ar
 | **10** | Determine recombination switch locations |
 
 Steps 7–10 are skipped automatically if `strain_ref_dir` is not provided or the directory does not exist.
+
+### Re-running only the Y′ analysis (step 6)
+
+`scripts/y_prime_analysis.py` can be re-run on its own, for example after changing an expected-Y′ table. `--profile` picks the expected-Y′ table and repeat-length cutoff for that reference; `--strain` picks the strain's row.
+
+```bash
+# A TeloTracker output folder
+python scripts/y_prime_analysis.py 6991_day0 ./results/6991_day0 --strain 6991
+python scripts/y_prime_analysis.py 2191_repeat1 ./results/2191_repeat1 --profile 1003 --strain 2191
+
+# Results laid out differently (e.g. an older working directory): point to the inputs directly
+python scripts/y_prime_analysis.py dorado_Rosemary_B2 ./results/Rosemary_B2 --profile 1003 --strain 6930 \
+    --probe-dir old_run/dorado_Rosemary_B2/y_prime_blast_results_from_chr_anchored_reads/probes \
+    --telomere-table old_run/dorado_Rosemary_B2/dorado_Rosemary_B2_post_telo_trimming.tsv
+```
 
 ---
 
@@ -256,4 +280,3 @@ telotracker/
         ├── 7302_x_element_ends_pairings/
         └── 7302_spacer_pairings/
 ```
-
