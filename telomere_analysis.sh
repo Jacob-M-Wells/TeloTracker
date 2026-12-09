@@ -128,7 +128,7 @@ mkdir -p "$dir_blast" "$dir_chr_anchors" "$dir_y_prime_blast" "$dir_porechop" "$
 settings_file=$OUTPUT_DIR/${BASE_NAME}_run_settings.txt
 {
     echo "TeloTracker run: $(date)"
-    echo "git commit:      $(git -C "$REPO_DIR" rev-parse --short HEAD 2>/dev/null || echo unknown)"
+    echo "git commit:      $(git --git-dir="$REPO_DIR/.git" rev-parse --short HEAD 2>/dev/null || echo unknown)"
     echo "input:           $INPUT"
     echo "base_name:       $BASE_NAME"
     echo "strain_number:   $STRAIN_NUMBER"
