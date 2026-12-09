@@ -87,8 +87,8 @@ bash telomere_analysis.sh data/6991_day0_with_selection-subset.fastq.gz 6991_day
 # Full analysis including recombination (steps 0–10)
 bash telomere_analysis.sh data/6991_day0_with_selection-subset.fastq.gz 6991_day0 ./results 6991 references/6991_features
 
-# AM1003 background (17 chromosomes), e.g. a pif1Δ mutant
-bash telomere_analysis.sh --profile 1003 2191_repeat1.bam 2191_repeat1 ./results/2191_repeat1 2191
+# AM1003 background (17 chromosomes), using the included 1003 test subset
+bash telomere_analysis.sh --profile 1003 data/1003_with_selection-subset.fastq.gz 1003 ./results 1003
 ```
 
 ### 3. Compare samples or mutants (optional)
@@ -221,6 +221,7 @@ Steps 7–10 are skipped automatically if `strain_ref_dir` is not provided or th
 ```
 telotracker/
 ├── telomere_analysis.sh
+├── data/                       # Test subsets: 10,000 random Q≥10 reads each (6991, 7172, 7302, 1003)
 ├── scripts/                    # Python analysis scripts (compare_samples.py for multi-sample comparisons)
 └── references/
     ├── universal/              # Shared reference files
